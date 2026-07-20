@@ -2,8 +2,8 @@
 <resources>
     <string name="app_name">STYLO</string>
     <string name="title_activity_main">STYLO</string>
-    <string name="package_name">app.STYLO.mobile</string>
-    <string name="custom_url_scheme">app.STYLO.mobile</string>
+    <string name="package_name">app.stylo.mobile</string>
+    <string name="custom_url_scheme">app.stylo.mobile</string>
 </resources>
 
 

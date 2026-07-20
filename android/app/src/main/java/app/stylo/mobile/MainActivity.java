@@ -1,4 +1,4 @@
-package app.STYLO.mobile;
+package app.stylo.mobile;
 
 import com.getcapacitor.BridgeActivity;
 
