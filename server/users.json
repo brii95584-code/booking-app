@@ -1,0 +1,34 @@
+[
+  {
+    "id": 1,
+    "email": "customer@example.com",
+    "password": "customer123",
+    "full_name": "Customer Demo",
+    "role": "user",
+    "user_type": "customer"
+  },
+  {
+    "id": 2,
+    "email": "provider@example.com",
+    "password": "provider123",
+    "full_name": "Provider Demo",
+    "role": "user",
+    "user_type": "provider"
+  },
+  {
+    "id": 3,
+    "email": "admin@example.com",
+    "password": "admin123",
+    "full_name": "Admin Demo",
+    "role": "admin",
+    "user_type": "customer"
+  },
+  {
+    "id": 1784513370065,
+    "email": "brianwebs@test.com",
+    "password": "password123",
+    "full_name": "brianwebs",
+    "role": "user",
+    "user_type": "provider"
+  }
+]

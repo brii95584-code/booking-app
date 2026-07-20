@@ -1,0 +1,10 @@
+{
+  "appId": "app.STYLO.mobile",
+  "appName": "Stylo",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}
+
+
