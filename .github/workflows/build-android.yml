@@ -2,7 +2,7 @@ name: Build Android APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, demo-release]
   workflow_dispatch: {}
 
 jobs:
