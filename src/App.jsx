@@ -74,7 +74,8 @@ function RoleGate() {
   if (!ready) return null;
 
   const isAdmin = user?.role === "admin";
-  const userType = user?.user_type || localStorage.getItem("STYLO_selected_role") || "customer";
+  const selectedRole = localStorage.getItem("STYLO_selected_role");
+  const userType = user?.user_type || (user?.role === "admin" ? "admin" : selectedRole || "customer");
 
   return (
     <Routes>

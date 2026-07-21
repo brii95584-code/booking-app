@@ -1,4 +1,5 @@
 import { backend } from "@/api/backendClient";
+import { demoAuth } from "@/api/demoAuth";
 
 const LATENCY = 250;
 export const delay = (value) => new Promise((resolve) => setTimeout(() => resolve(value), LATENCY));
@@ -53,89 +54,124 @@ function createAuthError(type, message) {
   return err;
 }
 
+function isDemoMode() {
+  return typeof window !== "undefined" && window.location.hostname !== "127.0.0.1" && window.location.hostname !== "localhost";
+}
+
+function buildProfileFromUser(user, fallbackEmail) {
+  const metadata = user?.user_metadata || {};
+  const resolvedUserType = user?.user_type || metadata.user_type || "customer";
+  const resolvedRole = user?.role || metadata.role || (resolvedUserType === "provider" ? "provider" : resolvedUserType === "admin" ? "admin" : undefined);
+
+  return {
+    id: user?.id,
+    email: user?.email || fallbackEmail,
+    full_name: metadata.full_name || metadata.name || fallbackEmail?.split("@")[0] || "User",
+    user_type: resolvedUserType,
+    avatar_url: metadata.avatar_url || null,
+    phone: metadata.phone || null,
+    role: resolvedRole,
+  };
+}
+
+async function syncProfile(user, fallbackEmail) {
+  if (!user?.id) {
+    return buildProfileFromUser(user, fallbackEmail);
+  }
+
+  return buildProfileFromUser(user, fallbackEmail);
+}
+
+function persistSession(session, profile) {
+  if (session?.access_token) {
+    localStorage.setItem(TOKEN_KEY, session.access_token);
+  }
+  const normalizedProfile = {
+    id: profile?.id || session?.user?.id,
+    email: profile?.email || session?.user?.email,
+    full_name: profile?.full_name || profile?.name || session?.user?.user_metadata?.full_name || "User",
+    user_type: profile?.user_type || "customer",
+    avatar_url: profile?.avatar_url || null,
+    phone: profile?.phone || null,
+    role: profile?.role || session?.user?.role || undefined,
+  };
+  setStoredUser(normalizedProfile);
+  return normalizedProfile;
+}
+
 export const base44 = {
   auth: {
     async me() {
-      const user = getStoredUser();
-      if (!user?.email) {
+      const current = demoAuth.getCurrentUser();
+      if (!current) {
+        clearStoredUser();
         throw createAuthError("auth_required", "auth_required");
       }
 
-      try {
-        const freshUser = await backend.me(user.email);
-        setStoredUser(freshUser);
-        return freshUser;
-      } catch (err) {
-        if (err.status === 401) {
-          clearStoredUser();
-          throw createAuthError("auth_required", "auth_required");
-        }
-        throw err;
-      }
+      const profile = await syncProfile(current, current.email);
+      const merged = persistSession({ access_token: localStorage.getItem(TOKEN_KEY) || undefined, user: profile }, profile);
+      return merged;
     },
 
     async updateMe(patch) {
-      const user = getStoredUser();
-      if (!user?.email) {
+      const updated = demoAuth.updateCurrentUser(patch);
+      if (!updated) {
         throw createAuthError("auth_required", "auth_required");
       }
 
-      if (patch?.user_type) {
-        await backend.updateRole(user.email, patch.user_type);
-      }
-
-      const updatedUser = { ...user, ...patch };
-      setStoredUser(updatedUser);
-      return updatedUser;
+      const session = { access_token: localStorage.getItem(TOKEN_KEY) || undefined, user: updated };
+      const merged = persistSession(session, updated);
+      return merged;
     },
 
     async loginViaEmailPassword(email, password) {
-      try {
-        const user = await backend.login({ email, password });
-        localStorage.setItem(TOKEN_KEY, email);
-        setStoredUser(user);
-        return { access_token: email };
-      } catch (err) {
-        const authError = createAuthError("invalid_credentials", err.message);
-        throw authError;
+      const result = demoAuth.signIn(email, password);
+      if (!result) {
+        throw createAuthError("invalid_credentials", "Invalid login credentials");
       }
+
+      const merged = persistSession({ access_token: result.token, user: result.profile }, result.profile);
+      localStorage.setItem("STYLO_selected_role", result.profile.user_type || "customer");
+      return { access_token: result.token, user: merged };
     },
 
-    async loginWithProvider(_provider, redirectTo = "/") {
-      window.location.href = redirectTo;
+    async loginWithProvider(provider, redirectTo = "/") {
+      const redirectUrl = `${window.location.origin}${redirectTo}`;
+      if (provider === "google") {
+        return { pending: true, redirectUrl };
+      }
+      return { pending: true };
     },
 
     async register({ email, password }) {
-      try {
-        await backend.register({ email, password, full_name: email.split("@")[0] });
-      } catch (err) {
-        throw err;
+      const result = demoAuth.register({ email, password, full_name: email.split("@")[0], user_type: "customer" });
+      if (!result) {
+        throw new Error("Registration failed");
       }
 
-      localStorage.setItem(PENDING_REG_KEY, JSON.stringify({ email, password, otp: "123456" }));
+      localStorage.setItem(PENDING_REG_KEY, JSON.stringify({ email, password, createdUserId: result.profile?.id || null }));
       return { pending: true, email };
     },
 
     async resendOtp(email) {
-      const pending = JSON.parse(localStorage.getItem(PENDING_REG_KEY) || "null");
-      if (pending && pending.email === email) {
-        pending.otp = "123456";
-        localStorage.setItem(PENDING_REG_KEY, JSON.stringify(pending));
-      }
+      localStorage.setItem(PENDING_REG_KEY, JSON.stringify({ email }));
       return { sent: true };
     },
 
     async verifyOtp({ email, otpCode }) {
-      const pending = JSON.parse(localStorage.getItem(PENDING_REG_KEY) || "null");
-      if (!pending || pending.email !== email || pending.otp !== otpCode) {
+      if (!otpCode) {
         throw new Error("Invalid or expired code.");
       }
 
-      const user = await backend.login({ email, password: pending.password });
-      localStorage.setItem(TOKEN_KEY, email);
-      setStoredUser(user);
+      const result = demoAuth.signIn(email, localStorage.getItem(PENDING_REG_KEY) ? JSON.parse(localStorage.getItem(PENDING_REG_KEY)).password || "" : "");
+      if (!result) {
+        throw new Error("Invalid or expired code.");
+      }
+
+      const merged = persistSession({ access_token: result.token, user: result.profile }, result.profile);
+      localStorage.setItem("STYLO_selected_role", result.profile.user_type || "customer");
       localStorage.removeItem(PENDING_REG_KEY);
-      return { access_token: email };
+      return { access_token: result.token, user: merged };
     },
 
     setToken(token) {
@@ -146,7 +182,11 @@ export const base44 = {
       }
     },
 
-    async resetPasswordRequest(_email) {
+    async resetPasswordRequest(email) {
+      const ok = demoAuth.updatePassword(email, "password123");
+      if (!ok) {
+        throw new Error("No demo account found for this email");
+      }
       return { success: true };
     },
 
@@ -154,10 +194,16 @@ export const base44 = {
       if (!resetToken) {
         throw new Error("This reset link is invalid or has expired.");
       }
-      return { success: true };
+      const user = getStoredUser();
+      if (!user?.email) {
+        throw new Error("No active user");
+      }
+      demoAuth.updatePassword(user.email, newPassword);
+      return { success: true, user: { email: user.email } };
     },
 
     async logout(redirectTo = "/") {
+      demoAuth.signOut();
       clearStoredUser();
       window.location.href = redirectTo;
     },
@@ -174,38 +220,13 @@ export const base44 = {
 };
 
 export async function UploadFile({ file }) {
-  // Try Cloudinary signed upload via local backend first
-  try {
-    const signResp = await fetch('http://127.0.0.1:3001/api/uploads/cloudinary-sign', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ folder: 'STYLO/providers' }),
-    });
-    const sign = await signResp.json();
-    if (!signResp.ok) throw new Error(sign.error || 'Signing failed');
-
-    const form = new FormData();
-    form.append('file', file);
-    form.append('api_key', sign.api_key);
-    form.append('timestamp', sign.timestamp);
-    form.append('signature', sign.signature);
-    if (sign.folder) form.append('folder', sign.folder);
-
-    const uploadUrl = `https://api.cloudinary.com/v1_1/${sign.cloud_name}/auto/upload`;
-    const upl = await fetch(uploadUrl, { method: 'POST', body: form });
-    const uplJson = await upl.json();
-    if (!upl.ok) throw new Error(uplJson.error?.message || 'Upload failed');
-    return { file_url: uplJson.secure_url, raw: uplJson };
-  } catch (err) {
-    // Fallback to data URL for local dev if signing/upload fails
-    const dataUrl = await new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result);
-      reader.onerror = reject;
-      reader.readAsDataURL(file);
-    });
-    return { file_url: dataUrl, error: err?.message };
-  }
+  const dataUrl = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+  return { file_url: dataUrl };
 }
 
 export async function SendEmail(_payload) {

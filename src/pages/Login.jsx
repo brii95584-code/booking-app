@@ -1,14 +1,22 @@
-import { useState } from "react";
-import { LogIn, Mail, Lock } from "lucide-react";
+import { useMemo, useState } from "react";
+import { LogIn, Mail, Lock, Sparkles } from "lucide-react";
 import { AuthLayout } from "@/components/AuthLayout";
 import { Input } from "@/components/ui/input";
 import { base44 } from "@/api/base44Client";
+import { getDemoAccounts } from "@/api/demoAuth";
 
 export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const demoAccounts = useMemo(() => getDemoAccounts(), []);
+
+  const fillDemoAccount = (demoEmail, demoPassword) => {
+    setEmail(demoEmail);
+    setPassword(demoPassword);
+    setError("");
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -41,6 +49,25 @@ export default function Login() {
       {error && (
         <div className="bg-destructive/10 text-destructive text-sm p-3 rounded-lg mb-4">{error}</div>
       )}
+
+      <div className="mb-4 rounded-2xl border border-pink-200 bg-pink-50 p-3 text-sm text-pink-700">
+        <div className="mb-2 flex items-center gap-2 font-semibold">
+          <Sparkles className="h-4 w-4" /> Demo accounts ready
+        </div>
+        <div className="space-y-2">
+          {demoAccounts.map((account) => (
+            <button
+              key={account.email}
+              type="button"
+              onClick={() => fillDemoAccount(account.email, account.password)}
+              className="flex w-full items-center justify-between rounded-xl border border-pink-200 bg-white px-3 py-2 text-left text-sm"
+            >
+              <span>{account.label}</span>
+              <span className="text-stone-500">{account.email}</span>
+            </button>
+          ))}
+        </div>
+      </div>
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="relative">

@@ -81,7 +81,7 @@ export default function Register() {
             {loading ? "Verifying..." : "Verify"}
           </button>
         </form>
-        <p className="text-center text-xs text-stone-400 mt-4">Hint: the demo code is 123456</p>
+        <p className="text-center text-xs text-stone-400 mt-4">Enter the 6-digit code sent to your email.</p>
       </AuthLayout>
     );
   }

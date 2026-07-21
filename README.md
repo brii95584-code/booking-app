@@ -16,10 +16,12 @@ So this build ships with a **mock backend** (`src/api/base44Client.js` and `src/
 - Simulates Google sign-in (creates a demo Google account, no real OAuth).
 - Simulates Stripe checkout — clicking "Pay" always succeeds.
 
-This means **the app is fully clickable and demoable right now**, but data won't sync across devices/browsers and there's no real payment processing. If you later want the real thing:
-1. Create a Base44 app and define the `ServiceProvider`, `Booking`, `Favorite` entities with the RLS rules described in the spec (§4, §12).
-2. Swap the contents of `src/api/base44Client.js` for the real Base44 SDK init, and point `src/api/entities.js` at the SDK's generated entity clients (same method names, so nothing else in the app needs to change).
-3. Configure Stripe and deploy the `send-booking-reminders` scheduled function (§17.2) on a Base44 Builder plan.
+This means **the app is fully clickable and demoable right now**, but data won't sync across devices/browsers and there's no real payment processing. For the real production path, this repo now also supports Supabase-backed auth and profile storage so the app can work across devices and phone builds.
+
+For the phone build flow, keep the following in mind:
+1. Add your Supabase URL and anon key to the GitHub Actions secrets and the app environment before building the APK.
+2. The Capacitor app will use the same Supabase credentials at runtime once the web bundle is built.
+3. For later payments, add Stripe and wire the checkout flow against the Supabase-backed booking records.
 
 ---
 
